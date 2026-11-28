@@ -109,7 +109,7 @@ func warnIfSensitiveField(structType reflect.Type, field reflect.StructField, si
 func (a *App) AuditRoutes() []string {
 	var warnings []string
 	seenModels := make(map[reflect.Type]bool)
-	for _, rt := range a.routes {
+	for _, rt := range a.Routes() {
 		if rt.doc == nil || rt.doc.Hidden {
 			continue
 		}

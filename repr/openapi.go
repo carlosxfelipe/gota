@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"math"
 	"net/http"
 	"path"
 	"reflect"
@@ -299,9 +300,11 @@ func (g *openAPIGenerator) buildOperation(rt *Route) OpenAPIOp {
 		}
 	}
 
-	documented := make(map[string]bool)
+	documentedPath := make(map[string]bool)
 	for _, p := range doc.Parameters {
-		documented[p.Name] = true
+		if p.In == "path" {
+			documentedPath[p.Name] = true
+		}
 		pType := reflect.TypeOf(p.Model)
 		pSchema := g.schemaForType(pType)
 		if p.Format != "" {
@@ -324,7 +327,8 @@ func (g *openAPIGenerator) buildOperation(rt *Route) OpenAPIOp {
 	}
 
 	for _, pName := range extractPathParams(rt.path) {
-		if !documented[pName] {
+		if !documentedPath[pName] {
+			documentedPath[pName] = true
 			op.Parameters = append(op.Parameters, OpenAPIParam{
 				Name:        pName,
 				In:          "path",
@@ -615,7 +619,10 @@ func parseExample(val string, t reflect.Type) any {
 		}
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		if u, err := strconv.ParseUint(val, 10, 64); err == nil {
-			return int(u)
+			if u <= math.MaxInt {
+				return int(u)
+			}
+			return u
 		}
 	case reflect.Float32, reflect.Float64:
 		if f, err := strconv.ParseFloat(val, 64); err == nil {

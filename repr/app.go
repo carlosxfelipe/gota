@@ -112,6 +112,7 @@ func New(cfg Config) *App {
 
 func (a *App) registerDocsRoutes() {
 	a.docsMux.Use(middleware.Recoverer)
+	a.docsMux.Use(middleware.GetHead)
 	for _, mw := range a.config.DocsMiddlewares {
 		if mw != nil {
 			a.docsMux.Use(mw)
@@ -127,7 +128,9 @@ func (a *App) registerDocsRoutes() {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(a.OpenAPISpec())
+		if r.Method != http.MethodHead {
+			_ = json.NewEncoder(w).Encode(a.OpenAPISpec())
+		}
 	})
 }
 
@@ -224,9 +227,12 @@ func (a *App) registerRouteWithMiddlewares(method, path string, h HandlerFunc, d
 		method: method,
 		path:   path,
 		doc:    doc,
+		status: http.StatusOK,
 	}
+	a.specMu.Lock()
 	a.routes = append(a.routes, rt)
 	a.invalidateSpec()
+	a.specMu.Unlock()
 
 	r := chi.Router(a.mux)
 	if len(mws) > 0 {
@@ -352,7 +358,7 @@ func (g *Group) effectiveTags() []string {
 func (g *Group) Group(prefix string, mws ...func(http.Handler) http.Handler) *Group {
 	return &Group{
 		app:         g.app,
-		prefix:      joinPaths(g.prefix, normalizePrefix(prefix)),
+		prefix:      normalizePrefix(joinPaths(g.prefix, normalizePrefix(prefix))),
 		middlewares: slices.Concat(g.middlewares, mws),
 		security:    slices.Clone(g.security),
 		parentTags:  g.effectiveTags(),

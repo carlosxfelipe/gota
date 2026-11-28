@@ -58,7 +58,9 @@ func ValidateStruct(ctx *Context, target any) *ValidationError {
 
 	if err := validateEngine.Struct(target); err != nil {
 		if valErrs, ok := errors.AsType[validator.ValidationErrors](err); ok {
-			fieldMsgs := customMessagesForType(reflect.TypeOf(target))
+			targetType := reflect.TypeOf(target)
+			rootName := structTypeName(targetType)
+			fieldMsgs := customMessagesForType(targetType)
 			for _, fe := range valErrs {
 				fieldKey := fe.Field()
 				if ns := fe.Namespace(); ns != "" {
@@ -66,7 +68,8 @@ func ValidateStruct(ctx *Context, target any) *ValidationError {
 						fieldKey = after
 					}
 				}
-				msg := resolveValidationMessage(fieldMsgs[fe.StructField()], fe)
+				nsKey := normalizeStructNamespace(fe.StructNamespace(), rootName)
+				msg := resolveValidationMessage(fieldMsgs[nsKey], fe)
 				errMap[fieldKey] = append(errMap[fieldKey], msg)
 			}
 		} else {
@@ -141,6 +144,41 @@ func resolveValidationMessage(custom map[string]string, fe validator.FieldError)
 	}
 }
 
+func structTypeName(t reflect.Type) string {
+	for t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t != nil && t.Kind() == reflect.Struct {
+		return t.Name()
+	}
+	return ""
+}
+
+func normalizeStructNamespace(ns, rootName string) string {
+	if rootName != "" {
+		ns = strings.TrimPrefix(ns, rootName+".")
+	}
+	if !strings.ContainsRune(ns, '[') {
+		return ns
+	}
+	var b strings.Builder
+	b.Grow(len(ns))
+	inBracket := false
+	for i := 0; i < len(ns); i++ {
+		switch ns[i] {
+		case '[':
+			inBracket = true
+		case ']':
+			inBracket = false
+		default:
+			if !inBracket {
+				b.WriteByte(ns[i])
+			}
+		}
+	}
+	return b.String()
+}
+
 func customMessagesForType(t reflect.Type) map[string]map[string]string {
 	for t != nil && t.Kind() == reflect.Pointer {
 		t = t.Elem()
@@ -152,12 +190,12 @@ func customMessagesForType(t reflect.Type) map[string]map[string]string {
 		return cached.(map[string]map[string]string)
 	}
 	out := make(map[string]map[string]string)
-	collectCustomMessages(t, out, map[reflect.Type]bool{})
+	collectCustomMessages(t, "", out, map[reflect.Type]bool{})
 	msgCache.Store(t, out)
 	return out
 }
 
-func collectCustomMessages(t reflect.Type, out map[string]map[string]string, seen map[reflect.Type]bool) {
+func collectCustomMessages(t reflect.Type, prefix string, out map[string]map[string]string, seen map[reflect.Type]bool) {
 	if seen[t] {
 		return
 	}
@@ -166,22 +204,26 @@ func collectCustomMessages(t reflect.Type, out map[string]map[string]string, see
 
 	for i := range t.NumField() {
 		f := t.Field(i)
+		key := f.Name
+		if prefix != "" {
+			key = prefix + "." + f.Name
+		}
 		if ft, ok := embeddedStructType(f); ok {
-			collectCustomMessages(ft, out, seen)
+			collectCustomMessages(ft, key, out, seen)
 			continue
 		}
 		if !f.IsExported() {
 			continue
 		}
 		if msgTag := f.Tag.Get("msg"); msgTag != "" {
-			out[f.Name] = parseMessageTag(msgTag)
+			out[key] = parseMessageTag(msgTag)
 		}
 		ft := f.Type
-		for ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice {
+		for ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice || ft.Kind() == reflect.Array || ft.Kind() == reflect.Map {
 			ft = ft.Elem()
 		}
 		if ft.Kind() == reflect.Struct && ft != timeType && ft != fileHeaderType {
-			collectCustomMessages(ft, out, seen)
+			collectCustomMessages(ft, key, out, seen)
 		}
 	}
 }

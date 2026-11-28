@@ -194,6 +194,8 @@ func Handler(cfg Config) http.HandlerFunc {
 
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(htmlDoc))
+		if r.Method != http.MethodHead {
+			_, _ = w.Write([]byte(htmlDoc))
+		}
 	}
 }

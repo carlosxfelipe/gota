@@ -83,6 +83,7 @@ type Route struct {
 	method        string
 	path          string
 	doc           *RouteDoc
+	status        int
 	defaultStatus *int
 	inheritedTags int
 }
@@ -131,10 +132,17 @@ func (r *Route) Hidden() *Route     { r.doc.Hidden = true; r.app.invalidateSpec(
 // Status overrides the default success HTTP status code documented in OpenAPI.
 // Note: the runtime handler also uses this default when ctx.Status was not set explicitly.
 func (r *Route) Status(code int) *Route {
-	if old, ok := r.doc.Responses[http.StatusOK]; ok && code != http.StatusOK {
-		delete(r.doc.Responses, http.StatusOK)
-		old.Description = http.StatusText(code)
-		r.doc.Responses[code] = old
+	prev := r.status
+	if prev == 0 {
+		prev = http.StatusOK
+	}
+	if code != prev {
+		if old, ok := r.doc.Responses[prev]; ok {
+			delete(r.doc.Responses, prev)
+			old.Description = http.StatusText(code)
+			r.doc.Responses[code] = old
+		}
+		r.status = code
 	}
 	if r.defaultStatus != nil {
 		*r.defaultStatus = code

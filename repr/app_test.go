@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/carlosxfelipe/gota/repr"
@@ -433,5 +434,306 @@ func TestNonREPRRoutes_ExecutionAndOpenAPI(t *testing.T) {
 	}
 	if noteOp.RequestBody == nil || len(noteOp.Parameters) != 2 || len(noteOp.Security) != 1 {
 		t.Fatalf("unexpected noteOp metadata: reqBody=%v params=%d sec=%d", noteOp.RequestBody, len(noteOp.Parameters), len(noteOp.Security))
+	}
+}
+
+func TestRootSubgroupPrefixNoDoubleSlash(t *testing.T) {
+	app := repr.New(repr.Config{DisableDocs: true})
+
+	rootSlash := app.Group("/").Group("/")
+	repr.Get(rootSlash, "/items", func(_ *repr.Context, _ repr.Empty) (string, error) {
+		return "items", nil
+	})
+
+	rootEmpty := app.Group("").Group("")
+	repr.Get(rootEmpty, "/health", func(_ *repr.Context, _ repr.Empty) (string, error) {
+		return "ok", nil
+	})
+
+	apiSlash := app.Group("/api").Group("/")
+	repr.Get(apiSlash, "/users", func(_ *repr.Context, _ repr.Empty) (string, error) {
+		return "users", nil
+	})
+
+	for _, rt := range app.Routes() {
+		if strings.Contains(rt.Path(), "//") {
+			t.Fatalf("unexpected double slash in route path: %q", rt.Path())
+		}
+	}
+
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/items", `"items"`},
+		{"/health", `"ok"`},
+		{"/api/users", `"users"`},
+	} {
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != tc.want {
+			t.Fatalf("GET %s: got %d %q, want 200 %s", tc.path, rec.Code, rec.Body.String(), tc.want)
+		}
+	}
+
+	spec := app.OpenAPISpec()
+	for _, wantPath := range []string{"/items", "/health", "/api/users"} {
+		if _, ok := spec.Paths[wantPath]; !ok {
+			t.Fatalf("expected OpenAPI path %q, got paths: %+v", wantPath, spec.Paths)
+		}
+	}
+}
+
+func TestDocsAndOpenAPIHeadSupport(t *testing.T) {
+	app := repr.New(repr.Config{
+		Title: "HEAD Docs API",
+		DocsMiddlewares: []func(http.Handler) http.Handler{
+			func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("X-Docs-Method", r.Method)
+					next.ServeHTTP(w, r)
+				})
+			},
+		},
+	})
+
+	docsRec := httptest.NewRecorder()
+	app.ServeHTTP(docsRec, httptest.NewRequest(http.MethodHead, "/docs", nil))
+	if docsRec.Code != http.StatusOK {
+		t.Fatalf("HEAD /docs: expected 200, got %d", docsRec.Code)
+	}
+	if docsRec.Body.Len() != 0 {
+		t.Errorf("HEAD /docs: expected empty body, got %d bytes", docsRec.Body.Len())
+	}
+	if docsRec.Header().Get("X-Docs-Method") != http.MethodHead {
+		t.Errorf("HEAD /docs: expected DocsMiddlewares to observe HEAD, got %q", docsRec.Header().Get("X-Docs-Method"))
+	}
+	if docsRec.Header().Get("X-Frame-Options") != "DENY" {
+		t.Errorf("HEAD /docs: expected X-Frame-Options DENY, got %q", docsRec.Header().Get("X-Frame-Options"))
+	}
+
+	specRec := httptest.NewRecorder()
+	app.ServeHTTP(specRec, httptest.NewRequest(http.MethodHead, "/openapi.json", nil))
+	if specRec.Code != http.StatusOK {
+		t.Fatalf("HEAD /openapi.json: expected 200, got %d", specRec.Code)
+	}
+	if specRec.Body.Len() != 0 {
+		t.Errorf("HEAD /openapi.json: expected empty body, got %d bytes", specRec.Body.Len())
+	}
+	if specRec.Header().Get("X-Docs-Method") != http.MethodHead {
+		t.Errorf("HEAD /openapi.json: expected DocsMiddlewares to observe HEAD, got %q", specRec.Header().Get("X-Docs-Method"))
+	}
+	if !strings.Contains(specRec.Header().Get("Content-Type"), "application/json") {
+		t.Errorf("HEAD /openapi.json: expected application/json Content-Type, got %q", specRec.Header().Get("Content-Type"))
+	}
+}
+
+func TestRouteStatusChaining(t *testing.T) {
+	type itemRes struct {
+		ID string `json:"id"`
+	}
+
+	app := repr.New(repr.Config{DisableDocs: true})
+
+	r1 := repr.Post(app, "/chained-accepted", func(_ *repr.Context, _ repr.Empty) (itemRes, error) {
+		return itemRes{ID: "1"}, nil
+	}).Status(http.StatusCreated).Status(http.StatusAccepted)
+
+	r2 := repr.Post(app, "/chained-back-to-ok", func(_ *repr.Context, _ repr.Empty) (itemRes, error) {
+		return itemRes{ID: "2"}, nil
+	}).Status(http.StatusCreated).Status(http.StatusOK)
+
+	r3 := app.Post("/non-repr-chained", func(ctx *repr.Context) error {
+		return ctx.Status(http.StatusAccepted).JSON(itemRes{ID: "3"})
+	}).Status(http.StatusCreated).Status(http.StatusAccepted)
+
+	rec1 := httptest.NewRecorder()
+	app.ServeHTTP(rec1, httptest.NewRequest(http.MethodPost, "/chained-accepted", nil))
+	if rec1.Code != http.StatusAccepted {
+		t.Fatalf("expected runtime status 202, got %d", rec1.Code)
+	}
+
+	rec2 := httptest.NewRecorder()
+	app.ServeHTTP(rec2, httptest.NewRequest(http.MethodPost, "/chained-back-to-ok", nil))
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected runtime status 200, got %d", rec2.Code)
+	}
+
+	if _, ok := r1.Doc().Responses[http.StatusCreated]; ok {
+		t.Errorf("expected stale 201 to be removed from r1.Doc().Responses")
+	}
+	if _, ok := r1.Doc().Responses[http.StatusAccepted]; !ok {
+		t.Errorf("expected 202 in r1.Doc().Responses")
+	}
+	if _, ok := r2.Doc().Responses[http.StatusCreated]; ok {
+		t.Errorf("expected stale 201 to be removed from r2.Doc().Responses")
+	}
+	if _, ok := r2.Doc().Responses[http.StatusOK]; !ok {
+		t.Errorf("expected 200 in r2.Doc().Responses")
+	}
+	if _, ok := r3.Doc().Responses[http.StatusCreated]; ok {
+		t.Errorf("expected stale 201 to be removed from r3.Doc().Responses")
+	}
+	if _, ok := r3.Doc().Responses[http.StatusAccepted]; !ok {
+		t.Errorf("expected 202 in r3.Doc().Responses")
+	}
+
+	spec := app.OpenAPISpec()
+	op1 := spec.Paths["/chained-accepted"]["post"]
+	if _, has201 := op1.Responses["201"]; has201 {
+		t.Errorf("OpenAPI should not contain stale 201 on /chained-accepted")
+	}
+	if resp202, has202 := op1.Responses["202"]; !has202 || resp202.Description != "Accepted" {
+		t.Errorf("OpenAPI expected 202 Accepted on /chained-accepted, got %+v", op1.Responses)
+	}
+
+	op2 := spec.Paths["/chained-back-to-ok"]["post"]
+	if _, has201 := op2.Responses["201"]; has201 {
+		t.Errorf("OpenAPI should not contain stale 201 on /chained-back-to-ok")
+	}
+	if resp200, has200 := op2.Responses["200"]; !has200 || resp200.Description != "OK" {
+		t.Errorf("OpenAPI expected 200 OK on /chained-back-to-ok, got %+v", op2.Responses)
+	}
+}
+
+func TestOpenAPIQueryOrHeaderParamDoesNotShadowPathParam(t *testing.T) {
+	type reqWithCollision struct {
+		FilterID string `query:"id"`
+		HeaderID string `header:"trace"`
+	}
+
+	app := repr.New(repr.Config{DisableDocs: true})
+	repr.Get(app, "/items/{id}/{trace}", func(_ *repr.Context, _ reqWithCollision) (repr.Empty, error) {
+		return repr.Empty{}, nil
+	})
+
+	spec := app.OpenAPISpec()
+	op := spec.Paths["/items/{id}/{trace}"]["get"]
+
+	var hasPathID, hasQueryID, hasPathTrace, hasHeaderTrace bool
+	for _, p := range op.Parameters {
+		switch {
+		case p.In == "path" && p.Name == "id" && p.Required:
+			hasPathID = true
+		case p.In == "query" && p.Name == "id":
+			hasQueryID = true
+		case p.In == "path" && p.Name == "trace" && p.Required:
+			hasPathTrace = true
+		case p.In == "header" && p.Name == "trace":
+			hasHeaderTrace = true
+		}
+	}
+	if !hasPathID || !hasQueryID || !hasPathTrace || !hasHeaderTrace {
+		t.Fatalf("expected both path and query/header params without collision, got: %+v", op.Parameters)
+	}
+}
+
+func TestValidationCustomMessagesNoCollisionAcrossNestedAndEmbedded(t *testing.T) {
+	type embeddedMeta struct {
+		Name string `json:"embeddedName" validate:"required" msg:"required:embedded name required"`
+	}
+	type nestedItem struct {
+		Name string `json:"name" validate:"required" msg:"required:item name required"`
+	}
+	type nestedChild struct {
+		Name string `json:"name" validate:"required" msg:"required:child name required"`
+	}
+	type complexReq struct {
+		embeddedMeta
+		Name  string       `json:"name" validate:"required" msg:"required:root name required"`
+		Child nestedChild  `json:"child"`
+		Items []nestedItem `json:"items" validate:"dive"`
+	}
+
+	req := complexReq{
+		Items: []nestedItem{{}},
+	}
+	valErr := repr.ValidateStruct(nil, &req)
+	if valErr == nil {
+		t.Fatalf("expected validation error")
+	}
+
+	want := map[string]string{
+		"embeddedMeta.embeddedName": "embedded name required",
+		"name":                      "root name required",
+		"child.name":                "child name required",
+		"items[0].name":             "item name required",
+	}
+	for field, wantMsg := range want {
+		msgs := valErr.Errors[field]
+		if len(msgs) == 0 || msgs[0] != wantMsg {
+			t.Errorf("field %q: got %v, want [%q] (all errors: %+v)", field, msgs, wantMsg, valErr.Errors)
+		}
+	}
+}
+
+func TestOpenAPIParseExampleUint64NoOverflow(t *testing.T) {
+	type uintReq struct {
+		MaxU64   uint64 `json:"maxU64" example:"18446744073709551615" default:"9223372036854775808"`
+		SmallU   uint   `json:"smallU" example:"42"`
+		QueryBig uint64 `query:"qbig" example:"18446744073709551615"`
+	}
+
+	app := repr.New(repr.Config{DisableDocs: true})
+	repr.Post(app, "/uints", func(_ *repr.Context, req uintReq) (uintReq, error) {
+		return req, nil
+	})
+
+	spec := app.OpenAPISpec()
+	schema := spec.Components.Schemas["uintReq"]
+	props := schema["properties"].(map[string]any)
+
+	maxProp := props["maxU64"].(map[string]any)
+	if got, ok := maxProp["example"].(uint64); !ok || got != ^uint64(0) {
+		t.Errorf("expected maxU64 example=%d (uint64), got %T (%v)", ^uint64(0), maxProp["example"], maxProp["example"])
+	}
+	if got, ok := maxProp["default"].(uint64); !ok || got != uint64(1)<<63 {
+		t.Errorf("expected maxU64 default=%d (uint64), got %T (%v)", uint64(1)<<63, maxProp["default"], maxProp["default"])
+	}
+
+	smallProp := props["smallU"].(map[string]any)
+	if got, ok := smallProp["example"].(int); !ok || got != 42 {
+		t.Errorf("expected smallU example=42 (int), got %T (%v)", smallProp["example"], smallProp["example"])
+	}
+
+	op := spec.Paths["/uints"]["post"]
+	if len(op.Parameters) != 1 {
+		t.Fatalf("expected 1 query param, got %d", len(op.Parameters))
+	}
+	if got, ok := op.Parameters[0].Example.(uint64); !ok || got != ^uint64(0) {
+		t.Errorf("expected query param example=%d (uint64), got %T (%v)", ^uint64(0), op.Parameters[0].Example, op.Parameters[0].Example)
+	}
+}
+
+func TestConcurrentRouteRegistrationRoutesAndAudit(t *testing.T) {
+	app := repr.New(repr.Config{DisableDocs: true})
+	var wg sync.WaitGroup
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := range 20 {
+			p := "/r/" + string(rune('a'+i))
+			repr.Get(app, p, func(_ *repr.Context, _ repr.Empty) (repr.Empty, error) {
+				return repr.Empty{}, nil
+			})
+		}
+	}()
+
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20 {
+				_ = app.Routes()
+				_ = app.AuditRoutes()
+				_ = app.OpenAPISpec()
+			}
+		}()
+	}
+
+	wg.Wait()
+	if got := len(app.Routes()); got != 20 {
+		t.Fatalf("expected 20 routes, got %d", got)
 	}
 }
