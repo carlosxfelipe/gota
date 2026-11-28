@@ -40,8 +40,8 @@ type Config struct {
 	Description     string                           `json:"description,omitempty"`
 	DocsURL         string                           `json:"docsUrl,omitempty"`
 	OpenAPIURL      string                           `json:"openApiUrl,omitempty"`
-	DisableDocs     bool                             `json:"disableDocs,omitempty"`
-	Scalar          scalar.Config                    `json:"scalar,omitempty"`
+	DisableDocs     bool                             `json:"disableDocs,omitzero"`
+	Scalar          scalar.Config                    `json:"scalar,omitzero"`
 	Servers         []OpenAPIServer                  `json:"servers,omitempty"`
 	SecuritySchemes map[string]OpenAPISecurityScheme `json:"securitySchemes,omitempty"`
 
@@ -49,14 +49,14 @@ type Config struct {
 	// Docs routes are isolated from App.Use middlewares (such as CORS) by design.
 	DocsMiddlewares []func(http.Handler) http.Handler `json:"-"`
 
-	MaxBodyBytes          int64         `json:"maxBodyBytes,omitempty"`
-	MaxMultipartMemory    int64         `json:"maxMultipartMemory,omitempty"`
-	MaxHeaderBytes        int           `json:"maxHeaderBytes,omitempty"`
-	ReadTimeout           time.Duration `json:"readTimeout,omitempty"`
-	WriteTimeout          time.Duration `json:"writeTimeout,omitempty"`
-	IdleTimeout           time.Duration `json:"idleTimeout,omitempty"`
-	DisallowUnknownFields bool          `json:"disallowUnknownFields,omitempty"`
-	SilenceTagWarnings    bool          `json:"silenceTagWarnings,omitempty"`
+	MaxBodyBytes          int64         `json:"maxBodyBytes,omitzero"`
+	MaxMultipartMemory    int64         `json:"maxMultipartMemory,omitzero"`
+	MaxHeaderBytes        int           `json:"maxHeaderBytes,omitzero"`
+	ReadTimeout           time.Duration `json:"readTimeout,omitzero"`
+	WriteTimeout          time.Duration `json:"writeTimeout,omitzero"`
+	IdleTimeout           time.Duration `json:"idleTimeout,omitzero"`
+	DisallowUnknownFields bool          `json:"disallowUnknownFields,omitzero"`
+	SilenceTagWarnings    bool          `json:"silenceTagWarnings,omitzero"`
 }
 
 // App is the core gota engine backed by chi and net/http.

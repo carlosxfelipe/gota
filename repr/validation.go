@@ -164,7 +164,7 @@ func normalizeStructNamespace(ns, rootName string) string {
 	var b strings.Builder
 	b.Grow(len(ns))
 	inBracket := false
-	for i := 0; i < len(ns); i++ {
+	for i := range len(ns) {
 		switch ns[i] {
 		case '[':
 			inBracket = true

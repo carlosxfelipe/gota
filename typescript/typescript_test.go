@@ -1,6 +1,7 @@
 package typescript_test
 
 import (
+	"errors"
 	"maps"
 	"mime/multipart"
 	"net/http"
@@ -640,7 +641,7 @@ func TestExportDirStaleCleanupAndCheck(t *testing.T) {
 	if err := typescript.Export(spec, sdkDir); err != nil {
 		t.Fatalf("Export failed: %v", err)
 	}
-	if _, err := os.Stat(staleFile); !os.IsNotExist(err) {
+	if _, err := os.Stat(staleFile); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("expected stale managed file %s to be deleted, stat err=%v", staleFile, err)
 	}
 	if _, err := os.Stat(customFile); err != nil {

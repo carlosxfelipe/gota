@@ -3,6 +3,7 @@ package typescript
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -788,7 +789,7 @@ func exportTSDir(outDir string, files map[string]string) error {
 				return err
 			}
 		}
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 
@@ -816,7 +817,7 @@ func checkTSDir(outDir string, files map[string]string) error {
 	}
 	info, err := os.Stat(outDir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("missing TypeScript SDK directory %s", outDir)
 		}
 		return err
@@ -830,7 +831,7 @@ func checkTSDir(outDir string, files map[string]string) error {
 		target := filepath.Join(outDir, filepath.FromSlash(rel))
 		data, err := os.ReadFile(target)
 		if err != nil {
-			if os.IsNotExist(err) {
+			if errors.Is(err, os.ErrNotExist) {
 				missing = append(missing, rel)
 				continue
 			}

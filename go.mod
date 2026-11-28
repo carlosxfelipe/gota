@@ -1,6 +1,6 @@
 module github.com/carlosxfelipe/gota
 
-go 1.27.4
+go 1.27.0
 
 require (
 	github.com/go-chi/chi/v5 v5.5.0

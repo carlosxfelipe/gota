@@ -78,7 +78,7 @@ type OpenAPISpec struct {
 	Info       OpenAPIInfo                     `json:"info"`
 	Servers    []OpenAPIServer                 `json:"servers,omitempty"`
 	Paths      map[string]map[string]OpenAPIOp `json:"paths"`
-	Components OpenAPIComponents               `json:"components,omitempty"`
+	Components OpenAPIComponents               `json:"components,omitzero"`
 }
 
 type OpenAPIInfo struct {
@@ -96,21 +96,21 @@ type OpenAPIOp struct {
 	Parameters  []OpenAPIParam             `json:"parameters,omitempty"`
 	RequestBody *OpenAPIRequestBody        `json:"requestBody,omitempty"`
 	Responses   map[string]OpenAPIResponse `json:"responses"`
-	Deprecated  bool                       `json:"deprecated,omitempty"`
+	Deprecated  bool                       `json:"deprecated,omitzero"`
 }
 
 type OpenAPIParam struct {
 	Name        string         `json:"name"`
 	In          string         `json:"in"`
 	Description string         `json:"description,omitempty"`
-	Required    bool           `json:"required,omitempty"`
+	Required    bool           `json:"required,omitzero"`
 	Schema      map[string]any `json:"schema,omitempty"`
 	Example     any            `json:"example,omitempty"`
 }
 
 type OpenAPIRequestBody struct {
 	Description string                      `json:"description,omitempty"`
-	Required    bool                        `json:"required,omitempty"`
+	Required    bool                        `json:"required,omitzero"`
 	Content     map[string]OpenAPIMediaType `json:"content"`
 }
 

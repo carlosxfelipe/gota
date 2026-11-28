@@ -161,16 +161,12 @@ func ContentSecurityPolicy(scriptURL string) string {
 // Handler returns a standard net/http HandlerFunc serving the Scalar UI with security headers.
 // Usable standalone with http.ServeMux, chi, or inside repr.App.
 func Handler(cfg Config) http.HandlerFunc {
-	var (
-		once    sync.Once
-		htmlDoc string
-		render  error
-	)
+	renderOnce := sync.OnceValues(func() (string, error) {
+		return RenderHTML(cfg)
+	})
 	return func(w http.ResponseWriter, r *http.Request) {
-		once.Do(func() {
-			htmlDoc, render = RenderHTML(cfg)
-		})
-		if render != nil {
+		htmlDoc, err := renderOnce()
+		if err != nil {
 			http.Error(w, "failed to render api docs", http.StatusInternalServerError)
 			return
 		}

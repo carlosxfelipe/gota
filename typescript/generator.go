@@ -345,11 +345,11 @@ func oneOfUnion(validateTag string, t reflect.Type) string {
 }
 
 func hasJSONOmitOption(jsonTag string) bool {
-	if jsonTag == "" {
+	_, opts, ok := strings.Cut(jsonTag, ",")
+	if !ok || opts == "" {
 		return false
 	}
-	parts := strings.Split(jsonTag, ",")
-	for _, opt := range parts[1:] {
+	for opt := range strings.SplitSeq(opts, ",") {
 		opt = strings.TrimSpace(opt)
 		if opt == "omitempty" || opt == "omitzero" {
 			return true

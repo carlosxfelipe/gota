@@ -709,27 +709,23 @@ func TestConcurrentRouteRegistrationRoutesAndAudit(t *testing.T) {
 	app := repr.New(repr.Config{DisableDocs: true})
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	wg.Go(func() {
 		for i := range 20 {
 			p := "/r/" + string(rune('a'+i))
 			repr.Get(app, p, func(_ *repr.Context, _ repr.Empty) (repr.Empty, error) {
 				return repr.Empty{}, nil
 			})
 		}
-	}()
+	})
 
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 20 {
 				_ = app.Routes()
 				_ = app.AuditRoutes()
 				_ = app.OpenAPISpec()
 			}
-		}()
+		})
 	}
 
 	wg.Wait()
