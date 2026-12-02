@@ -1,6 +1,6 @@
 # Gota Framework
 
-> Gota is a pragmatic Go (1.27+) web framework built around the REPR (Request-Endpoint-Response) design pattern on top of `net/http`, `go-chi/chi/v5`, and `go-playground/validator/v10`. It provides typed request binding and validation, automatic OpenAPI 3.1 specification generation, interactive Scalar API documentation, and zero-dependency TypeScript client SDK code generation.
+> Gota is a pragmatic Go (1.27+) web framework built around the REPR (Request-Endpoint-Response) design pattern on top of `net/http`, `go-chi/chi/v5`, and `go-playground/validator/v10`. It provides typed request binding and validation, automatic OpenAPI 3.1 specification generation, and interactive Scalar API documentation.
 
 ## Installation
 
@@ -11,12 +11,11 @@ go get github.com/carlosxfelipe/gota
 ```
 
 Primary packages:
-- `github.com/carlosxfelipe/gota` — Top-level entry point (`gota.New`, `gota.App`, `gota.Config` aliases for `repr`, plus `gota.TypeScriptSpec`, `gota.GenerateTypeScriptSDK`, `gota.ExportTypeScriptSDK`, `gota.CheckTypeScriptSDK`, and `gota.RunCodegen` bridging `repr` and `typescript`).
+- `github.com/carlosxfelipe/gota` — Top-level entry point (`gota.New`, `gota.App`, `gota.Config` aliases for `repr`).
 - `github.com/carlosxfelipe/gota/repr` — Core REPR router, endpoint helpers, request binding, validation, errors, streaming, OpenAPI, and security auditing.
 - `github.com/carlosxfelipe/gota/scalar` — Standalone or integrated Scalar API Reference UI handler, themes, SRI, and CSP configuration (not re-exported by `gota`; import directly when setting `Config.Scalar` or `scalar.Theme*`).
-- `github.com/carlosxfelipe/gota/typescript` — Standalone, `repr`-independent TypeScript client SDK generator (`typescript.Spec`, `typescript.Generate`, `typescript.Export`, `typescript.Check`, `typescript.RunCodegen`).
 
-> **Imports note:** Go does not have wildcard imports (`import *`), so each subpackage you reference directly must be imported by its path. Use `gota` alone when you only need `gota.New`, `gota.Config`, `gota.App`, or the `gota.*TypeScriptSDK` / `gota.RunCodegen` helpers (such as in a dedicated codegen entrypoint); import `repr` for route builders/helpers (`repr.Get`, `repr.Context`, HTTP error helpers), `scalar` for `scalar.Config` / `scalar.Theme*`, and `typescript` only when using the generator standalone without `repr`.
+> **Imports note:** Go does not have wildcard imports (`import *`), so each subpackage you reference directly must be imported by its path. Use `gota` alone when you only need `gota.New`, `gota.Config`, or `gota.App`; import `repr` for route builders/helpers (`repr.Get`, `repr.Context`, HTTP error helpers), and `scalar` for `scalar.Config` / `scalar.Theme*`.
 
 ## Quick Start
 
@@ -73,9 +72,9 @@ func main() {
 
 `gota.New(cfg)` / `repr.New(cfg)` accepts `repr.Config`:
 
-- `Title` (`string`, default `"API Reference"`): OpenAPI `info.title`, Scalar page title (when `Scalar.Title` is empty), and TypeScript SDK header comment (via `gota.TypeScriptSpec`).
-- `Version` (`string`, default `"1.0.0"`): OpenAPI `info.version` and TypeScript SDK header comment.
-- `Description` (`string`): OpenAPI `info.description` and TypeScript SDK header comment.
+- `Title` (`string`, default `"API Reference"`): OpenAPI `info.title` and Scalar page title (when `Scalar.Title` is empty).
+- `Version` (`string`, default `"1.0.0"`): OpenAPI `info.version`.
+- `Description` (`string`): OpenAPI `info.description`.
 - `DocsURL` (`string`, default `"/docs"`): Scalar UI route.
 - `OpenAPIURL` (`string`, default `"/openapi.json"`): OpenAPI 3.1 JSON spec route.
 - `DisableDocs` (`bool`): Disables `/docs` and `/openapi.json` routes.
@@ -87,7 +86,7 @@ func main() {
 - `MaxMultipartMemory` (`int64`, default `32 MiB`): Max memory for `ParseMultipartForm`.
 - `MaxHeaderBytes` (`int`, default `1 MiB`), `ReadTimeout` (`30s`), `WriteTimeout` (`30s`), `IdleTimeout` (`120s`): HTTP server limits (negative timeout disables that timeout).
 - `DisallowUnknownFields` (`bool`): Rejects unknown fields when decoding JSON request bodies.
-- `SilenceTagWarnings` (`bool`): Suppresses security log warnings during OpenAPI spec and TypeScript SDK generation for sensitive field names without `json:"-"` or `form:"-"`.
+- `SilenceTagWarnings` (`bool`): Suppresses security log warnings during OpenAPI spec generation for sensitive field names without `json:"-"` or `form:"-"`.
 
 ## Server Lifecycle
 
@@ -139,8 +138,8 @@ repr.HandleEndpoint(app, http.MethodGet, "/todos/{id}", &GetTodoEndpoint{Store: 
 
 ### 3. Non-REPR and Standard `net/http` Routes
 
-- `app.Get`, `app.Post`, `app.Put`, `app.Patch`, `app.Delete`, `app.Route(method, path, handler)` — Register `func(ctx *repr.Context) error` handlers that expose route metadata in OpenAPI, Scalar, and SDK codegen using `.Request(...)`, `.Param(...)`, `.Response(...)`, and `.ResponseMedia(...)`.
-- `app.HandleHTTP(method, path, httpHandler)` — Register a standard `http.Handler` exposed in OpenAPI, Scalar, and SDK codegen.
+- `app.Get`, `app.Post`, `app.Put`, `app.Patch`, `app.Delete`, `app.Route(method, path, handler)` — Register `func(ctx *repr.Context) error` handlers that expose route metadata in OpenAPI and Scalar using `.Request(...)`, `.Param(...)`, `.Response(...)`, and `.ResponseMedia(...)`.
+- `app.HandleHTTP(method, path, httpHandler)` — Register a standard `http.Handler` exposed in OpenAPI and Scalar.
 - `app.Handle(method, path, httpHandler)` — Register an undocumented standard `http.Handler` directly on chi.
 - Non-REPR routes start with an empty `200 OK` placeholder response; calling `.Response(2xx, ...)` / `.ResponseMedia(2xx, ...)` with another `2xx` status or `.Status(code)` replaces that placeholder.
 
@@ -158,9 +157,9 @@ app.Get("/health", func(ctx *repr.Context) error {
 All REPR and documented non-REPR registration methods return `*repr.Route`:
 
 - `.Summary(s)` / `.Description(d)` / `.OperationID(id)`
-- `.Tags(tags...)` — Adds OpenAPI tags. All tags appear in OpenAPI; the TypeScript SDK uses the first tag as the module name (falling back to the first meaningful static path segment, or `default` when none exists). Explicit route/child-group tags take precedence ahead of parent `Group.Tags(...)`.
+- `.Tags(tags...)` — Adds OpenAPI tags. Explicit route/child-group tags take precedence ahead of parent `Group.Tags(...)`.
 - `.Security(schemes...)` — Adds OpenAPI security requirements. If not explicitly defined in `Config.SecuritySchemes`, `BearerAuth`/`bearerAuth` auto-populates as HTTP Bearer (`JWT`), `BasicAuth`/`basicAuth` as HTTP Basic, and any other name defaults to HTTP Bearer.
-- `.Deprecated()` / `.Hidden()` — Marks deprecated or omits from OpenAPI & TypeScript output.
+- `.Deprecated()` / `.Hidden()` — Marks deprecated or omits from OpenAPI output.
 - `.Status(code)` — Overrides the default `200` success status code in OpenAPI, and at runtime for REPR endpoints (unless `ctx.Status(...)` is called explicitly; non-REPR handlers must still call `ctx.Status(...)` at runtime).
 - `.ErrorResponse(status, description, model...)` — Documents an error status (defaults to `repr.ErrorResponse{}`).
 - `.Response(status, model, description...)` / `.ResponseMedia(status, contentType, model, description...)` — Documents responses (mainly for non-REPR routes or multiple status codes).
@@ -182,7 +181,7 @@ admin := api.Group("/admin", adminOnlyMiddleware).Tags("Admin")
 repr.Delete(admin, "/users/{id}", deleteUserHandler)
 ```
 
-- `Group` supports `Use`, `Security`, `Tags` (inherited by routes and nested subgroups; child/route tags take precedence for SDK module grouping), `Group` (nested), `Route`, `Get`, `Post`, `Put`, `Patch`, `Delete`, `HandleHTTP`, and all `repr.Get`/`Post`/`Put`/`Patch`/`Delete`/`HandleEndpoint` functions.
+- `Group` supports `Use`, `Security`, `Tags` (inherited by routes and nested subgroups), `Group` (nested), `Route`, `Get`, `Post`, `Put`, `Patch`, `Delete`, `HandleHTTP`, and all `repr.Get`/`Post`/`Put`/`Patch`/`Delete`/`HandleEndpoint` functions.
 
 ## Request Binding & Struct Tags
 
@@ -193,15 +192,14 @@ Gota binds request structs from URL path parameters, query parameters, headers, 
 | `param:"id"` | URL path param `{id}` | Required automatically. Panics at startup if `{id}` is missing from route path. Do NOT use `path:"..."`. |
 | `query:"page"` | Query string | Supports slices via repeated keys (`?tag=a&tag=b`) or comma-separated values. |
 | `header:"X-Api-Key"` | Request header | Bound from `r.Header.Get(...)`. |
-| `form:"avatar"` | Form / Multipart | Sets OpenAPI content type to `application/x-www-form-urlencoded`, or `multipart/form-data` when a field is `*multipart.FileHeader` or `[]*multipart.FileHeader`. Use `form:"-"` to ignore from binding, OpenAPI, and TypeScript. |
-| `json:"title"` | JSON body | Use `json:"-"` to exclude from JSON, OpenAPI, and TypeScript. |
-| `validate:"..."` | Validation rules | `go-playground/validator/v10` rules (`required`, `min=3`, `max=50`, `len=6`, `oneof=low normal high`, `email`, `url`, `uuid`, `omitempty`, `nowarn`). Reflected in OpenAPI (`minLength`, `minimum`, `enum`, `format`, `required`) and TypeScript (`oneof` on strings becomes a literal union). |
+| `form:"avatar"` | Form / Multipart | Sets OpenAPI content type to `application/x-www-form-urlencoded`, or `multipart/form-data` when a field is `*multipart.FileHeader` or `[]*multipart.FileHeader`. Use `form:"-"` to ignore from binding and OpenAPI. |
+| `json:"title"` | JSON body | Use `json:"-"` to exclude from JSON and OpenAPI. |
+| `validate:"..."` | Validation rules | `go-playground/validator/v10` rules (`required`, `min=3`, `max=50`, `len=6`, `oneof=low normal high`, `email`, `url`, `uuid`, `omitempty`, `nowarn`). Reflected in OpenAPI (`minLength`, `minimum`, `enum`, `format`, `required`). |
 | `msg:"..."` | Custom error messages | Single message (`msg:"Todo ID is required"`) or pipe-delimited per-rule (`msg:"required:Title is required|min:Too short"`). Requires a `validate` tag. Do NOT use `message:"..."`. |
-| `doc:"..."` | Description | Populates OpenAPI description and TypeScript JSDoc. |
-| `example:"..."` | Example value | Typed OpenAPI example and `@example` JSDoc tag. |
-| `default:"..."` | Default value | OpenAPI `default` and `@default` JSDoc tag. |
-| `format:"..."` | OpenAPI format | Overrides OpenAPI `format` and `@format` JSDoc tag. |
-| `deprecated:"true"` | Deprecation flag | Adds `@deprecated` in TypeScript JSDoc. |
+| `doc:"..."` | Description | Populates OpenAPI description. |
+| `example:"..."` | Example value | Typed OpenAPI example. |
+| `default:"..."` | Default value | OpenAPI `default`. |
+| `format:"..."` | OpenAPI format | Overrides OpenAPI `format`. |
 
 Supported types for `param`/`query`/`header`/`form`: `string`, `int*`, `uint*`, `float*`, `bool` (`true/1/t/yes/y`, `false/0/f/no/n`), `time.Time` (`RFC3339Nano`, `RFC3339`, `2006-01-02`), addressable `encoding.TextUnmarshaler` (pointer receiver), pointers, slices (comma-separated, or repeated keys for `query`/`form`), anonymous embedded structs, plus `*multipart.FileHeader` / `[]*multipart.FileHeader` for `form`.
 
@@ -241,7 +239,7 @@ Return typed HTTP errors from handlers:
 
 ## Streaming & Server-Sent Events (SSE)
 
-Return `repr.SSEStream` (or a custom `repr.Streamer` / `repr.StreamFunc`) from a REPR endpoint. When a `Streamer` is returned, Gota clears the HTTP write deadline before calling `Stream(ctx)`. `repr.SSEStream` sets OpenAPI media type to `text/event-stream` and types the TypeScript SDK response as `ReadableStream<string>`; a generic `Streamer` sets `application/octet-stream` and types the TypeScript SDK response as `Blob`. Inside `ctx.SSEvent`, each frame is written with a `10s` (`repr.DefaultSSEWriteTimeout`) deadline that is cleared again after the write. (Calling `ctx.Stream(...)` directly in a non-REPR handler does not clear the server's `WriteTimeout` automatically.)
+Return `repr.SSEStream` (or a custom `repr.Streamer` / `repr.StreamFunc`) from a REPR endpoint. When a `Streamer` is returned, Gota clears the HTTP write deadline before calling `Stream(ctx)`. `repr.SSEStream` sets OpenAPI media type to `text/event-stream`; a generic `Streamer` sets `application/octet-stream`. Inside `ctx.SSEvent`, each frame is written with a `10s` (`repr.DefaultSSEWriteTimeout`) deadline that is cleared again after the write. (Calling `ctx.Stream(...)` directly in a non-REPR handler does not clear the server's `WriteTimeout` automatically.)
 
 ```go
 repr.Get(app, "/events", func(ctx *repr.Context, _ repr.Empty) (repr.SSEStream, error) {
@@ -273,134 +271,6 @@ Imperative helpers on `*repr.Context`: `ctx.SSEvent(event, data)` and `ctx.Strea
 - `scalar.Config` fields: `Title`, `SpecURL`, `Theme`, `Layout` (`"modern"` default or `"classic"`), `DarkMode *bool`, `ShowSidebar *bool`, `ProxyURL`, `CustomCSS`, `SearchHotKey`, `Metadata map[string]string`, `ScriptURL`, `SRI` (applied only when `ScriptURL` is non-empty; default CDN always uses `DefaultSRI`), `CSP` (`""` uses `scalar.ContentSecurityPolicy(ScriptURL)`; `"-"` omits the CSP header), and `CSPReportOnly` (`false` default sends enforcing `Content-Security-Policy`; `true` sends `Content-Security-Policy-Report-Only`).
 - Available `scalar.Theme` constants: `ThemeDefault` (default), `ThemeAlternate`, `ThemeMoon`, `ThemePurple`, `ThemeSolarized`, `ThemeBluePlanet`, `ThemeDeepSpace`, `ThemeSaturn`, `ThemeKepler`, `ThemeElysiaJS`, `ThemeFastify`, `ThemeMars`, `ThemeLaserwave`, `ThemeNone`.
 - Helpers: `scalar.Handler(cfg)` (mounts standalone on `http.ServeMux` or `chi`), `scalar.RenderHTML(cfg)`, `scalar.ContentSecurityPolicy(scriptURL)`, `scalar.CDNURL(version)`.
-
-## TypeScript SDK & Offline Codegen
-
-`github.com/carlosxfelipe/gota/typescript` is a standalone, zero-external-dependency package that generates a modular, zero-dependency TypeScript `fetch` client (`createClient`) typed via `ApiEndpoints`. It has no dependency on `repr` and can be used with any Go router (`chi`, `net/http`, `Echo`, etc.) or bridged from a Gota `repr.App` via `gota.TypeScriptSpec(app)`.
-
-### Using `typescript` with Gota (`gota.TypeScriptSpec`) or Standalone (`typescript.Spec`)
-
-Generate the modular SDK during development or CI/CD via `gota.RunCodegen(app, os.Args[1:])` (or decoupled via `typescript.RunCodegen(gota.TypeScriptSpec(app), os.Args[1:])`):
-
-```go
-// With Gota / repr.App (no need to import repr or typescript):
-if handled, err := gota.RunCodegen(app, os.Args[1:]); handled {
-	if err != nil {
-		log.Fatal(err)
-	}
-	return
-}
-
-// Standalone (without repr, e.g., pure chi or net/http):
-spec := typescript.Spec{
-	Config: typescript.Config{Title: "My API", Version: "1.0.0"},
-	Routes: []typescript.Route{
-		{
-			Method:      http.MethodPost,
-			Path:        "/todos",
-			Tags:        []string{"Todos"},
-			RequestBody: &typescript.RequestBody{ContentType: "application/json", Required: true, Model: CreateTodoRequest{}},
-			Responses:   map[int]*typescript.Response{http.StatusCreated: {ContentType: "application/json", Model: TodoResponse{}}},
-		},
-	},
-}
-_ = typescript.Export(spec, "./dist", typescript.Options{ImportExtension: "auto"})
-```
-
-Supported `RunCodegen` CLI flags:
-- `--ts-sdk` (defaults to `./dist`) / `--ts-sdk=<dir>` — modular TypeScript client SDK directory (`index.ts`, `runtime.ts`, `types/<module>.ts`, `types/_shared.ts`, `endpoints/<module>.ts`)
-- `--ts-import-ext=<ext>` — relative import suffix in `--ts-sdk`: `""`/`none` (default, bundlers), `".js"` (`node16`/`nodenext` ESM), `".ts"` (Node type stripping, Deno, Bun), or `"auto"` (autodetect from nearest `deno.json(c)`, `tsconfig.json`, or `package.json`)
-- `--check` — CI verification mode (requires `--ts-sdk`); verifies exported SDK matches current routes (no missing, modified, or stale managed files) without writing to disk
-
-`typescript` API: `typescript.Spec`, `typescript.Config`, `typescript.Route`, `typescript.Param`, `typescript.RequestBody`, `typescript.Response`, `typescript.Options`, `typescript.NewGenerator(cfg)`, `typescript.Generate(spec, opts...)`, `typescript.Export(spec, dir, opts...)`, `typescript.Check(spec, dir, opts...)`, `typescript.RunCodegen(spec, args)`, `typescript.DetectImportExtension(dir)`.
-
-Root `gota` bridge helpers: `gota.TypeScriptSpec(app)`, `gota.GenerateTypeScriptSDK(app, opts...)`, `gota.ExportTypeScriptSDK(app, dir, opts...)`, `gota.CheckTypeScriptSDK(app, dir, opts...)`, `gota.RunCodegen(app, args)`.
-
-### Modular Layout, Schema Rules & Project Extensions
-
-Running `--ts-sdk=./src/lib/sdk` splits schemas and `ApiEndpoints` by module (`types/<module>.ts`, `types/_shared.ts`, `endpoints/<module>.ts`), using the route's first tag (inherited from `Group.Tags(...)` or set via `route.Tags(...)`) or falling back to the first meaningful static path segment (skipping leading `api` / `v[0-9]+`, falling back to `default` only for `/` or param-only paths). It isolates the route-independent core in `runtime.ts` and removes stale managed files on regeneration while preserving determinism for clean Git diffs.
-
-Schema generation rules:
-- Structs reachable only from responses use serialization semantics (fields without `omitempty`/`omitzero` are required, and pointer fields become `T | null`); structs used in requests (or shared across requests and responses) use input optionality (fields without `validate:"required"` are optional `?`).
-- Struct-level JSDoc is read from `Doc() string`, `Description() string`, or `_ struct{} \`doc:"..."\``.
-
-Keep project-specific client configuration and domain helpers in a separate wrapper outside the generated directory (e.g., `src/lib/api.ts` importing from `./sdk`), so regenerating the SDK overwrites only the generated directory. In CI, run your codegen binary with `--ts-sdk=... --check` to catch forgotten SDK updates.
-
-### Using the Generated TypeScript SDK
-
-Generated `index.ts` exports: `createClient`, `isEndpointError`, `ApiClient`, `ApiEndpoints`, `EndpointKey`, `RequestParams<K>`, `RequestQuery<K>`, `RequestBody<K>`, `ResponseData<K>`, `ResponseError<K>`, `RequestOptions<K>`, plus everything from `runtime.ts` (`HttpError`, `isHttpError`, `isAbortError`, `parseError`, `ApiErrorKind`, `ApiErrorDetails`, `ClientOptions`, `RetryConfig`, `RequestConfig`, `ResponseContext`, `QueryOptions`, `DEFAULT_RETRY_METHODS`, `createClientFor`).
-
-```ts
-// src/lib/api.ts (project wrapper outside the generated ./sdk directory)
-import {
-  createClient,
-  isAbortError,
-  isEndpointError,
-  parseError,
-} from "./sdk";
-
-export const api = createClient(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000", {
-  headers: async () => ({ Authorization: `Bearer ${getToken()}` }),
-  timeoutMs: 8000,
-  retry: 2,
-});
-
-export { isAbortError, isEndpointError, parseError };
-```
-
-#### Error Parsing & Narrowing
-
-Use `parseError(err)` instead of custom error parsers to normalize HTTP errors, Gota `ValidationError` (`kind === "validation"` with `fieldErrors`), `ErrorResponse` (`requestId`), timeouts (`kind === "timeout"`), caller cancellations (`kind === "abort"`), and network failures (`kind === "network"`):
-
-```ts
-try {
-  const created = await api.fetch("POST /todos", {
-    body: { title: "Ship release", priority: "high" },
-  });
-} catch (err) {
-  if (isEndpointError(err, "POST /todos")) {
-    // err.data is narrowed to ResponseError<"POST /todos">
-  }
-  const parsed = parseError(err);
-  if (parsed.kind === "validation") {
-    console.error(parsed.fieldErrors); // Record<string, string[]>
-  } else {
-    console.error(parsed.message, parsed.requestId);
-  }
-}
-```
-
-#### Frontend Hooks (TanStack Query / SWR) & Effect Cancellation
-
-Prefer `api.queryOptions(...)` with a data-fetching library (or a thin service/hook layer) over calling `api.fetch` directly inside `useEffect`:
-
-```ts
-// TanStack Query: automatically passes { signal } and builds prefix-invalidatable keys
-const todosQuery = useQuery(api.queryOptions("GET /todos", { query: { done: false } }));
-// Invalidate any variant with: queryClient.invalidateQueries({ queryKey: ["GET /todos"] })
-
-// SWR:
-const { queryKey, queryFn } = api.queryOptions("GET /todos", { query: { done: false } });
-const { data } = useSWR(queryKey, () => queryFn());
-```
-
-When using `useEffect` directly, pass an `AbortController.signal` and ignore `isAbortError(err)` (caller cancellations also automatically skip `onError` hooks):
-
-```ts
-useEffect(() => {
-  const controller = new AbortController();
-  api
-    .fetch("GET /todos", { query: { done: false }, signal: controller.signal })
-    .then(setTodos)
-    .catch((err) => {
-      if (isAbortError(err)) return;
-      setError(parseError(err).message);
-    });
-  return () => controller.abort();
-}, []);
-```
-
-Client features: dynamic sync/async `headers`, `credentials`, `cache`, Next.js `next` (`revalidate` / `tags`), `timeoutMs`, `retry` (exponential backoff with `Retry-After` support on idempotent methods), `onRequest`/`onResponse`/`onError` hooks, `onUnauthorized` (runs at most once on HTTP `401` for non-stream bodies; return `true` to rebuild headers and retry once, `false` to raise the `401` `HttpError`), `AbortSignal` cancellation, `queryOptions` helper, `parseError` / `isHttpError` / `isAbortError` / `isEndpointError`, automatic `FormData` (from `FormData` or plain objects with `Blob`/`File`) and `URLSearchParams` encoding, and `ReadableStream<string>` for SSE responses.
 
 ## Security & Auditing Utilities
 

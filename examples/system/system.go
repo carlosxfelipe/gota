@@ -14,7 +14,7 @@ type HealthStatus struct {
 	GoVersion     string `json:"goVersion" doc:"Go runtime version" example:"go1.27.4"`
 }
 
-// RegisterRoutes registers non-REPR system routes that still appear in OpenAPI, Scalar, and the TypeScript SDK.
+// RegisterRoutes registers non-REPR system routes that still appear in OpenAPI and Scalar.
 func RegisterRoutes(app *repr.App) {
 	startedAt := time.Now()
 

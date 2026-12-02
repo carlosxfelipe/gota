@@ -302,7 +302,7 @@ func (a *App) Delete(path string, h HandlerFunc) *Route {
 	return registerRawRoute(a, http.MethodDelete, path, h)
 }
 
-// HandleHTTP registers a standard net/http http.Handler and exposes its route metadata in OpenAPI, Scalar, and SDK codegen.
+// HandleHTTP registers a standard net/http http.Handler and exposes its route metadata in OpenAPI and Scalar.
 func (a *App) HandleHTTP(method, path string, h http.Handler) *Route {
 	return registerRawRoute(a, method, path, adaptStdHandler(h))
 }
@@ -409,7 +409,7 @@ func (g *Group) Delete(path string, h HandlerFunc) *Route {
 	return registerRawRoute(g, http.MethodDelete, path, h)
 }
 
-// HandleHTTP registers a standard net/http http.Handler under this Group and exposes its route metadata in OpenAPI, Scalar, and SDK codegen.
+// HandleHTTP registers a standard net/http http.Handler under this Group and exposes its route metadata in OpenAPI and Scalar.
 func (g *Group) HandleHTTP(method, path string, h http.Handler) *Route {
 	return registerRawRoute(g, method, path, adaptStdHandler(h))
 }

@@ -106,8 +106,7 @@ func (r *Route) OperationID(id string) *Route {
 }
 
 // Tags appends OpenAPI tags to the route. Explicit route tags are placed before inherited
-// group tags so downstream SDK generators can group routes by their most specific tag while
-// preserving all tags in OpenAPI.
+// group tags so the most specific tag appears first while preserving all tags in OpenAPI.
 func (r *Route) Tags(tags ...string) *Route {
 	if len(tags) == 0 {
 		return r
